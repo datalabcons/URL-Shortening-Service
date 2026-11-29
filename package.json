@@ -1,0 +1,23 @@
+{
+  "name": "url-shortener",
+  "version": "1.0.0",
+  "description": "A URL shortening service with a RESTful API, PostgreSQL storage, click statistics and a link-management dashboard.",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js",
+    "test": "node --test \"backend/test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": ["url-shortener", "express", "postgresql", "rest-api", "roadmap.sh"],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "pg": "^8.13.0",
+    "qrcode": "^1.5.4"
+  }
+}
