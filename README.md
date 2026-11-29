@@ -4,6 +4,13 @@ A fullstack URL shortener with a RESTful API. Long URLs are turned into short li
 
 It implements the [roadmap.sh URL Shortening Service](https://roadmap.sh/projects/url-shortening-service) specification.
 
+## Demo
+
+
+https://github.com/user-attachments/assets/f499fb3d-76e5-4c38-b7b5-e935efb8f09f
+
+
+
 ## Features
 
 - Create, retrieve, update and delete short URLs
