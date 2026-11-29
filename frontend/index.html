@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Snip: shorten long links, share them with QR codes and track every click.">
+  <title>Snip · URL Shortener</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="logo" href="/"><span aria-hidden="true">✂️</span> Snip</a>
+      <nav>
+        <a href="#links">My links</a>
+        <a href="#track">Track a link</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero + shorten form -->
+    <section class="hero">
+      <div class="wrap">
+        <h1>Shorten, share and track your links</h1>
+        <p class="lead">Turn long URLs into short links you can share anywhere, with QR codes and click stats.</p>
+
+        <form id="shorten-form" class="card shorten-card" novalidate>
+          <div class="input-row">
+            <label for="url-input" class="sr-only">Long URL</label>
+            <input id="url-input" type="url" inputmode="url" placeholder="Paste a long URL, e.g. https://example.com/very/long/link" autocomplete="off" required>
+            <button type="submit" class="btn primary" id="shorten-btn">Shorten</button>
+          </div>
+
+          <button type="button" class="link-btn" id="custom-toggle" aria-expanded="false" aria-controls="custom-row">
+            ✏️ Customise link
+          </button>
+          <div id="custom-row" class="custom-row hidden">
+            <label for="code-input">Custom back-half <span class="muted">(optional)</span></label>
+            <div class="prefixed">
+              <span class="prefix" id="origin-prefix"></span>
+              <input id="code-input" type="text" placeholder="my-link" maxlength="32" autocomplete="off" spellcheck="false">
+            </div>
+            <small class="muted">3–32 characters: letters, numbers, hyphens and underscores.</small>
+          </div>
+
+          <p id="form-error" class="form-error hidden" role="alert"></p>
+        </form>
+
+        <!-- Result -->
+        <div id="result" class="card result hidden" aria-live="polite">
+          <div class="result-main">
+            <p class="muted small">Your short link is ready 🎉</p>
+            <a id="result-link" class="result-link" target="_blank" rel="noopener"></a>
+            <p class="muted small truncate" id="result-original"></p>
+            <div class="actions">
+              <button type="button" class="btn primary" id="result-copy">Copy</button>
+              <button type="button" class="btn" id="result-share">Share</button>
+              <a class="btn" id="result-open" target="_blank" rel="noopener">Open</a>
+              <button type="button" class="btn ghost" id="result-again">Shorten another</button>
+            </div>
+          </div>
+          <div class="result-qr">
+            <img id="result-qr" alt="QR code for the short link" width="132" height="132">
+            <a id="result-qr-download" class="link-btn small" download>Download QR</a>
+          </div>
+        </div>
+
+        <!-- Preview (/code+) -->
+        <div id="preview" class="card preview hidden">
+          <p class="muted small">🔍 Link preview</p>
+          <h2 class="preview-title">This short link goes to:</h2>
+          <p class="preview-url" id="preview-url"></p>
+          <p class="muted small" id="preview-meta"></p>
+          <div class="actions">
+            <a class="btn primary" id="preview-go" rel="noopener noreferrer">Continue to site →</a>
+            <a class="btn ghost" href="/">Back to Snip</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- My links -->
+    <section id="links" class="wrap section">
+      <div class="section-head">
+        <div>
+          <h2>My links</h2>
+          <p class="muted small">Links you create are remembered in this browser.</p>
+        </div>
+        <div class="toolbar">
+          <label class="sr-only" for="search">Search links</label>
+          <input id="search" type="search" placeholder="Search links…">
+          <label class="sr-only" for="sort">Sort links</label>
+          <select id="sort">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="clicks">Most clicks</option>
+          </select>
+          <button type="button" class="btn icon" id="refresh" title="Refresh click counts" aria-label="Refresh click counts">⟳</button>
+          <button type="button" class="btn" id="export">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="tiles">
+        <div class="tile"><span class="tile-num" id="tile-links">0</span><span class="tile-label">Links</span></div>
+        <div class="tile"><span class="tile-num" id="tile-clicks">0</span><span class="tile-label">Total clicks</span></div>
+        <div class="tile wide"><span class="tile-num truncate" id="tile-top">–</span><span class="tile-label">Top link</span></div>
+      </div>
+
+      <div id="links-empty" class="empty card">
+        <div class="empty-emoji">🔗</div>
+        <p><strong>No links yet.</strong> Shorten your first URL above and it will appear here.</p>
+      </div>
+      <ul id="link-list" class="link-list"></ul>
+      <p id="no-matches" class="muted center hidden">No links match your search.</p>
+    </section>
+
+    <!-- Track any link -->
+    <section id="track" class="wrap section">
+      <div class="card track-card">
+        <div>
+          <h2>Track a link</h2>
+          <p class="muted small">Check the click stats for any Snip link: paste the short link or just its code.</p>
+        </div>
+        <form id="track-form" class="input-row">
+          <label for="track-input" class="sr-only">Short link or code</label>
+          <input id="track-input" type="text" placeholder="e.g. abc1234 or the full short link" autocomplete="off" required>
+          <button type="submit" class="btn primary">View stats</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">✂️ Snip · Short links, QR codes and click stats</div>
+  </footer>
+
+  <!-- Stats dialog -->
+  <dialog id="stats-dialog" class="dialog wide-dialog" aria-labelledby="stats-title">
+    <div class="dialog-head">
+      <h3 id="stats-title">Link stats</h3>
+      <button type="button" class="btn icon ghost" data-close aria-label="Close">✕</button>
+    </div>
+    <a id="stats-short" class="result-link small-link" target="_blank" rel="noopener"></a>
+    <p class="muted small break" id="stats-url"></p>
+    <div class="stat-grid">
+      <div class="stat"><span class="stat-num" id="stats-count">0</span><span class="stat-label">Total clicks</span></div>
+      <div class="stat"><span class="stat-num small-num" id="stats-last">–</span><span class="stat-label">Last clicked</span></div>
+      <div class="stat"><span class="stat-num small-num" id="stats-created">–</span><span class="stat-label">Created</span></div>
+      <div class="stat"><span class="stat-num small-num" id="stats-updated">–</span><span class="stat-label">Last edited</span></div>
+    </div>
+    <h4>Clicks in the last 7 days</h4>
+    <div class="chart" id="stats-chart" role="img"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="stats-add" hidden>Add to My links</button>
+      <button type="button" class="btn primary" data-close>Done</button>
+    </div>
+  </dialog>
+
+  <!-- Edit dialog -->
+  <dialog id="edit-dialog" class="dialog" aria-labelledby="edit-title">
+    <form id="edit-form" method="dialog">
+      <div class="dialog-head">
+        <h3 id="edit-title">Edit destination</h3>
+        <button type="button" class="btn icon ghost" data-close aria-label="Close">✕</button>
+      </div>
+      <p class="muted small">The short link <strong id="edit-code"></strong> will keep working and point to the new URL.</p>
+      <label for="edit-url">New destination URL</label>
+      <input id="edit-url" type="url" required>
+      <p id="edit-error" class="form-error hidden" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Delete dialog -->
+  <dialog id="delete-dialog" class="dialog" aria-labelledby="delete-title">
+    <div class="dialog-head">
+      <h3 id="delete-title">Delete link?</h3>
+      <button type="button" class="btn icon ghost" data-close aria-label="Close">✕</button>
+    </div>
+    <p><strong id="delete-code"></strong> will stop working for everyone, and its stats will be deleted. This can't be undone.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+      <button type="button" class="btn danger" id="delete-confirm">Delete</button>
+    </div>
+  </dialog>
+
+  <!-- QR dialog -->
+  <dialog id="qr-dialog" class="dialog center" aria-labelledby="qr-title">
+    <div class="dialog-head">
+      <h3 id="qr-title">QR code</h3>
+      <button type="button" class="btn icon ghost" data-close aria-label="Close">✕</button>
+    </div>
+    <img id="qr-img" alt="QR code" width="240" height="240" class="qr-big">
+    <p class="muted small" id="qr-link"></p>
+    <div class="dialog-actions">
+      <a class="btn" id="qr-download" download>Download SVG</a>
+      <button type="button" class="btn primary" data-close>Done</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
