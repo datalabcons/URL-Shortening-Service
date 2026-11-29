@@ -8,17 +8,7 @@
 
 A fullstack URL shortener. The **backend** is a RESTful API that creates, retrieves, updates and deletes short URLs, stores them in **PostgreSQL**, counts every visit and redirects short links to the original URL. The **frontend**, *Snip*, is a link-management dashboard: shorten links (with custom codes), copy and share them, generate QR codes, edit or delete them, and see click statistics with a 7-day chart.
 
-Built for the [roadmap.sh URL Shortening Service project](https://roadmap.sh/projects/url-shortening-service) as my Week 3 fullstack project.
-
-🔗 **Live site:** https://YOUR-APP-NAME.onrender.com  <!-- TODO: replace after deploying -->
-
-🎬 **Demo video:**
-
-<!-- TODO: on GitHub, edit this file and drag your .mp4 here (max 10 MB), or paste a YouTube/Loom link -->
-
-📸 **Screenshot:**
-
-<!-- TODO: add a screenshot, e.g. ![Snip dashboard](docs/screenshot.png) -->
+It implements the [roadmap.sh URL Shortening Service](https://roadmap.sh/projects/url-shortening-service) specification.
 
 ---
 
@@ -39,9 +29,8 @@ Built for the [roadmap.sh URL Shortening Service project](https://roadmap.sh/pro
 13. [Frontend Guide](#frontend-guide)
 14. [Testing](#testing)
 15. [Deployment](#deployment)
-16. [Challenges & How I Overcame Them](#challenges--how-i-overcame-them)
-17. [What I Learned](#what-i-learned)
-18. [Future Improvements](#future-improvements)
+16. [Technical Challenges & Solutions](#technical-challenges--solutions)
+17. [Future Improvements](#future-improvements)
 
 ---
 
@@ -152,7 +141,7 @@ The API, the redirects and the dashboard all run on **one Express server**. The 
 
 ## Tech Stack
 
-| Layer | Technology | Why I chose it |
+| Layer | Technology | Why |
 |---|---|---|
 | Runtime | **Node.js 22** | Built-in `fetch`, `crypto.randomInt` and test runner |
 | Web framework | **Express 5** | Simple routing; v5 passes errors from async routes to the error handler automatically |
@@ -585,53 +574,39 @@ No secrets need to be entered: the database connection is wired up by the Bluepr
 
 ---
 
-## Challenges & How I Overcame Them
+## Technical Challenges & Solutions
 
 ### 1. Generating unique, unguessable short codes
-**Problem:** Using the database ID as the code (`/1`, `/2`, `/3`) is simple, but anyone could go through every link in order. Random codes could, in theory, repeat.
-**Solution:** I generate 7-character Base62 codes with `crypto.randomInt`, giving about 3.5 trillion possibilities. I don't check "does this code exist?" before inserting, because two requests could pass that check at the same moment. Instead, the database's `UNIQUE` constraint is the single source of truth: if an insert fails with a duplicate error (`23505`), the server retries with a new code.
+**Challenge:** Using the database ID as the code (`/1`, `/2`, `/3`) is simple, but anyone could walk through every link in order. Random codes could, in theory, repeat.
+**Solution:** Codes are 7-character Base62 strings generated with `crypto.randomInt`, giving about 3.5 trillion possibilities. Instead of checking "does this code exist?" before inserting (two requests could pass that check at the same moment), the database's `UNIQUE` constraint is the single source of truth: if an insert fails with a duplicate error (`23505`), the server retries with a new code.
 
-### 2. Counting clicks correctly when many people click at once
-**Problem:** The obvious approach is to read `accessCount`, add 1 in JavaScript, and save it. But if two visits happen at the same time, both read the same number and one click is lost.
-**Solution:** The increment happens inside PostgreSQL in a single statement (`SET access_count = access_count + 1 ... RETURNING *`), which also logs the click. The database handles the locking. I added a test that fires 20 visits at the same time and checks the count is exactly 20.
+### 2. Counting clicks correctly under concurrent traffic
+**Challenge:** Reading `accessCount`, adding 1 in JavaScript and saving it loses clicks when two visits happen at the same time, because both read the same number.
+**Solution:** The increment happens inside PostgreSQL in a single statement (`SET access_count = access_count + 1 ... RETURNING *`), which also logs the click. The database handles the locking. A test fires 20 simultaneous visits and checks the count is exactly 20.
 
 ### 3. Browsers caching 301 redirects
-**Problem:** The project diagram uses a `301 Moved Permanently` redirect. Browsers cache 301s, so a second visit from the same browser went straight to the destination without contacting my server, and wasn't counted.
-**Solution:** I kept the `301` as specified, but added `Cache-Control: no-store`, which tells browsers not to cache the redirect. Every visit now reaches the server.
+**Challenge:** The specification uses a `301 Moved Permanently` redirect. Browsers cache 301s, so repeat visits from the same browser would skip the server and never be counted.
+**Solution:** The `301` is kept as specified, with `Cache-Control: no-store` added so browsers don't cache the redirect. Every visit reaches the server.
 
-### 4. A catch-all route that doesn't break everything else
-**Problem:** `/:shortCode` matches *any* path, so if it's registered in the wrong place it treats `/app.js`, `/styles.css` and even `/shorten` as short codes.
-**Solution:** I ordered the routes carefully (API → static files → catch-all → 404). I also made the redirect handler ignore anything that can't be a short code (only letters, numbers, `-` and `_`), and added a list of reserved words that can't be used as custom codes.
+### 4. A catch-all route that doesn't break other routes
+**Challenge:** `/:shortCode` matches *any* path, so if registered in the wrong place it would treat `/app.js`, `/styles.css` and even `/shorten` as short codes.
+**Solution:** Routes are ordered API → static files → catch-all → 404. The redirect handler ignores anything that can't be a short code (only letters, numbers, `-` and `_`), and reserved words can't be used as custom codes.
 
 ### 5. Validating URLs safely
-**Problem:** Users paste URLs without `https://`, and a shortener can be abused to hide dangerous links such as `javascript:alert(1)`, or to create endless loops by shortening its own short links.
-**Solution:** I add `https://` when the scheme is missing, then parse the URL with the built-in `URL` class. I only allow `http`/`https`, require a real-looking hostname, reject embedded passwords, and refuse links to the shortener's own domain.
+**Challenge:** Users paste URLs without `https://`, and a shortener can be abused to hide dangerous links such as `javascript:alert(1)`, or to create loops by shortening its own short links.
+**Solution:** `https://` is added when the scheme is missing, then the URL is parsed with the built-in `URL` class. Only `http`/`https` are allowed, the hostname must look real, embedded passwords are rejected, and links to the shortener's own domain are refused.
 
 ### 6. Link previews inflating the click count
-**Problem:** When a short link is pasted into a chat app, the app often checks it in the background with a `HEAD` request. Counted naively, these would look like clicks even though no person visited.
-**Solution:** `HEAD` requests now look up the link without counting it. The stats endpoint and the `+` preview page also don't count as visits.
+**Challenge:** Chat apps often check pasted links in the background with a `HEAD` request. Counted naively, these would look like clicks even though no person visited.
+**Solution:** `HEAD` requests look up the link without counting it. The stats endpoint and the `+` preview page don't count as visits either.
 
-### 7. "My links" without user accounts
-**Problem:** The spec doesn't require accounts, but a dashboard needs to know which links are "yours". An API that lists every link would expose everyone's links.
-**Solution:** The frontend keeps the codes you create in `localStorage` and fetches fresh stats for each one (4 at a time to avoid flooding the server). If a link was deleted elsewhere, it's marked as missing instead of breaking the page.
+### 7. Personal link lists without user accounts
+**Challenge:** The specification doesn't require accounts, but the dashboard needs to know which links belong to the current user, and an endpoint listing every link would expose everyone's links.
+**Solution:** The frontend keeps created codes in `localStorage` and fetches fresh stats for each (4 at a time to avoid flooding the server). Links deleted elsewhere are marked as missing instead of breaking the page.
 
-### 8. Testing the same API against two databases
-**Problem:** I wanted fast tests that anyone can run without installing PostgreSQL, but also proof that the real SQL works, especially the atomic counter and daily-clicks query.
-**Solution:** I gave both stores (PostgreSQL and in-memory) the same interface. The test file loops over the available stores and runs every test against each, so the same 20 API tests run on both and the two can't drift apart unnoticed.
-
-<!-- TODO: add or edit challenges with anything you personally ran into -->
-
----
-
-## What I Learned
-
-- Designing a RESTful API with the right methods and status codes (`201`, `204`, `301`, `404`, `409`, `429`)
-- Using database constraints and atomic updates to avoid race conditions, instead of checking in application code
-- How HTTP caching affects redirects, and how `Cache-Control` changes it
-- Why route order matters when an app has a catch-all route
-- Validating untrusted input (URLs) and the security risks a URL shortener has to deal with
-- Writing one test suite that runs against multiple storage backends
-- Deploying an app with a linked PostgreSQL database using a `render.yaml` Blueprint
+### 8. Testing the same API against two storage backends
+**Challenge:** Tests should run quickly without installing PostgreSQL, while still proving that the real SQL works, especially the atomic counter and the daily-clicks query.
+**Solution:** Both stores (PostgreSQL and in-memory) share one interface. The test file loops over the available stores and runs every test against each, so the same 20 API tests run on both and the two can't drift apart unnoticed.
 
 ---
 
